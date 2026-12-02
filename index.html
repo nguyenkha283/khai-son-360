@@ -500,6 +500,12 @@ try {
   if (res.ok) { const d = await res.json(); if (Array.isArray(d.scenes) && d.scenes.length) { data = d; fromServer = true; } }
 } catch {}
 if (!data) data = JSON.parse(document.getElementById('scenes-data').textContent);
+// Logo cũ dùng chung (data.logo) -> tách thành logo thanh menu và logo điểm bấm
+if (data.logo) {
+  data.logoMenu ??= data.logo;
+  data.logoPin ??= data.logo;
+  delete data.logo;
+}
 const SCENES = data.scenes;
 SCENES.forEach(s => { s.hotspots ??= []; s.view ??= { lon: 0, lat: 0, fov: FOV_DEFAULT }; });
 const byId = id => SCENES.find(s => s.id === id);
@@ -724,10 +730,10 @@ function buildHotspots() {
     const type = h.type in ICONS ? h.type : 'info', pin = type !== 'scene';
     el.className = 'hs ' + type + (pin ? ' pin' : '');
     el.innerHTML = !pin ? `<div class="dot">${ICONS[type]}</div><div class="label"></div>`
-      : (type === 'logo' && data.logo ? '<div class="badge"><img alt=""></div>' : '<div class="label"></div>') + '<div class="pole"></div><div class="pt"></div>';
+      : (type === 'logo' && data.logoPin ? '<div class="badge"><img alt=""></div>' : '<div class="label"></div>') + '<div class="pole"></div><div class="pt"></div>';
     if (pin) el.style.setProperty('--pole', (h.pole ?? POLE_DEFAULT) + 'px');
     if (type === 'logo') el.style.setProperty('--logo-w', (h.size ?? LOGO_W_DEFAULT) + 'px');
-    el.querySelector('.badge img')?.setAttribute('src', imgSrc(data.logo));
+    el.querySelector('.badge img')?.setAttribute('src', imgSrc(data.logoPin));
     const lbl = el.querySelector('.label');
     if (lbl) lbl.textContent = hotspotLabel(h);
     el.title = type === 'logo' ? hotspotLabel(h) : '';
@@ -858,13 +864,13 @@ const dayOf = o => SCENES.find(x => x.night && x.night === o?.id);
 const menu = document.getElementById('menu');
 function buildSceneBar() {
   menu.replaceChildren();
-  if (data.logo) {
+  if (data.logoMenu) {
     const img = document.createElement('img');
-    img.className = 'menu-logo'; img.alt = ''; img.src = imgSrc(data.logo);
+    img.className = 'menu-logo'; img.alt = ''; img.src = imgSrc(data.logoMenu);
     menu.append(img);
   }
   SCENES.filter(o => !dayOf(o)).forEach((s, i) => {
-    if (i || data.logo) menu.append(Object.assign(document.createElement('span'), { className: 'sep' }));
+    if (i || data.logoMenu) menu.append(Object.assign(document.createElement('span'), { className: 'sep' }));
     const b = document.createElement('button');
     b.dataset.id = s.id;
     b.textContent = s.name;
@@ -882,8 +888,8 @@ function updateMenuActive() {
 const splash = document.getElementById('splash');
 function applyLogo() {
   const img = splash.querySelector('img');
-  img.classList.toggle('hidden', !data.logo);
-  if (data.logo) img.src = imgSrc(data.logo);
+  img.classList.toggle('hidden', !data.logoMenu);
+  if (data.logoMenu) img.src = imgSrc(data.logoMenu);
   buildSceneBar();
   buildHotspots();
 }
@@ -1255,19 +1261,22 @@ function deleteScene(o) {
   else { buildHotspots(); renderEditor(); }
 }
 
+const LOGO_SLOTS = [['logoMenu', 'Logo thanh menu'], ['logoPin', 'Logo điểm bấm']];
+
 function overviewHTML() {
   const s = displayed;
   return `
-    <h4>Logo dự án</h4>
-    ${data.logo ? `
+    ${LOGO_SLOTS.map(([key, title]) => `
+    <h4>${title}</h4>
+    ${data[key] ? `
       <div class="logo-box">
-        <img src="${esc(imgSrc(data.logo))}" alt="">
+        <img src="${esc(imgSrc(data[key]))}" alt="">
         <div class="actions">
-          <label class="iconbtn" title="Đổi logo">${PENCIL}<input type="file" accept="image/png,image/jpeg" data-logo></label>
-          <button class="iconbtn danger" data-act="removeLogo" title="Xoá logo">${TRASH}</button>
+          <label class="iconbtn" title="Đổi logo">${PENCIL}<input type="file" accept="image/png,image/jpeg" data-logo="${key}"></label>
+          <button class="iconbtn danger" data-act="removeLogo" data-slot="${key}" title="Xoá logo">${TRASH}</button>
         </div>
       </div>` : `
-      <label class="filepick big">Tải logo lên (PNG hoặc JPEG)…<input type="file" accept="image/png,image/jpeg" data-logo></label>`}
+      <label class="filepick big">Tải logo lên (PNG hoặc JPEG)…<input type="file" accept="image/png,image/jpeg" data-logo="${key}"></label>`}`).join('')}
 
     <h4>Màu chủ đạo</h4>
     <div class="row">
@@ -1390,7 +1399,7 @@ function hotspotForm(h) {
           <label>Mô tả ngắn (tuỳ chọn)</label><textarea data-f="text">${esc(h.text)}</textarea>
           <label class="filepick">${h.image ? 'Đổi ảnh' : 'Tải ảnh'} từ máy lên…<input type="file" accept="image/*" data-file></label>
         ` : h.type === 'logo' ? `
-          ${data.logo ? '' : '<p class="muted">Chưa có logo: tải logo ở màn hình Tổng quan.</p>'}
+          ${data.logoPin ? '' : '<p class="muted">Chưa có logo điểm bấm: tải ở màn hình Tổng quan.</p>'}
           <label>Chiều rộng logo: <b class="size-val">${h.size ?? LOGO_W_DEFAULT}px</b> <span class="muted">(chiều cao tự theo tỉ lệ)</span></label>
           <input type="range" min="40" max="400" step="5" data-f="size" value="${h.size ?? LOGO_W_DEFAULT}">
         ` : `
@@ -1456,7 +1465,7 @@ if (EDIT) {
       s.north = normLon(lon);
       saveDraft(); renderEditor(); toast('Đã đặt hướng Bắc cho ' + s.name);
     } else if (act === 'removeLogo') {
-      delete data.logo;
+      delete data[actEl.dataset.slot];
       applyLogo(); saveDraft(); renderEditor();
     } else if (act === 'overview') openOverview();
     else if (act === 'tab') {
@@ -1568,9 +1577,10 @@ if (EDIT) {
       try {
         const png = file.type === 'image/png'; // giữ nền trong suốt
         const blob = await resizeImage(file, 800, 0.9, png ? 'image/png' : 'image/jpeg');
-        const url = await uploadImage(blob, 'logo');
+        const slot = e.target.dataset.logo;
+        const url = await uploadImage(blob, slot === 'logoPin' ? 'logo-pin' : 'logo-menu');
         localFiles.set(url, URL.createObjectURL(blob));
-        data.logo = url;
+        data[slot] = url;
         applyLogo(); saveDraft();
         toast('Đã tải logo lên. Nhớ bấm Lưu lên server');
       } catch (err) { toast('Không tải được logo: ' + err.message); }
