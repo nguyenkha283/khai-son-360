@@ -593,7 +593,7 @@ async function loadTexture(s) {
 
 // ---- Điều khiển góc nhìn ----
 let lon = 0, lat = 0, targetLon = 0, targetLat = 0, fov = FOV_DEFAULT;
-let autoRotate = !EDIT, lastInteract = 0;
+let autoRotate = !EDIT && !!data.autoRotate, lastInteract = 0; // tự xoay khi mở trang: bật / tắt trong ?edit, mặc định tắt
 const pointers = new Map();
 let pinchStart = 0, pinchFov = fov, downAt = null;
 
@@ -1285,6 +1285,13 @@ function overviewHTML() {
     </div>
     <div class="grad-preview"></div>
 
+    <h4>Tự xoay ảnh 360°</h4>
+    <select data-setting="autoRotate">
+      <option value=""${data.autoRotate ? '' : ' selected'}>Tắt</option>
+      <option value="1"${data.autoRotate ? ' selected' : ''}>Bật (tự xoay khi mở trang)</option>
+    </select>
+    <p class="muted">Khách vẫn bật / tắt được bằng nút tự xoay ở thanh công cụ.</p>
+
     <h4>Kiểu la bàn</h4>
     <select data-setting="compass">
       <option value="ruler"${data.compass !== 'round' ? ' selected' : ''}>Thước ngang (giữa phía trên)</option>
@@ -1498,6 +1505,11 @@ if (EDIT) {
 
   editor.addEventListener('input', e => {
     const { sceneF, theme, social, filter, setting } = e.target.dataset;
+    if (setting === 'autoRotate') {
+      if (e.target.value) data.autoRotate = true; else delete data.autoRotate;
+      saveDraft();
+      return;
+    }
     if (setting === 'compass') {
       if (e.target.value === 'round') data.compass = 'round'; else delete data.compass;
       applyCompassStyle(); saveDraft();
