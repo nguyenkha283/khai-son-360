@@ -29,6 +29,14 @@
   body.placing #view { cursor: crosshair; }
   canvas { display: block; }
 
+  /* Ảnh phẳng: ảnh vừa khít màn hình, phần thừa phủ bản mờ của chính ảnh */
+  #flat { position: fixed; inset: 0; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity .35s; }
+  #flat.on { opacity: 1; }
+  #flat .bg { position: absolute; inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px); object-fit: cover;
+    filter: blur(30px) brightness(.55); }
+  #flat .img { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; user-select: none; }
+  body.flat-mode #compass, body.flat-mode #compassRound, body.flat-mode #btnRotate { display: none !important; }
+
   .glass { background: var(--panel); border: 1px solid var(--border);
     backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-radius: 12px; }
   .hidden { display: none !important; }
@@ -353,6 +361,7 @@
 </head>
 <body>
 <div id="view"></div>
+<div id="flat"><img class="bg" alt=""><img class="img" alt="" draggable="false"></div>
 <div id="hotspots"></div>
 
 <div id="title" class="ui"></div>
@@ -555,12 +564,11 @@ const loader = document.getElementById('loader');
 const loaderText = document.getElementById('loaderText');
 const barFills = document.querySelectorAll('#bar i, #splash .bar i');
 
-async function loadTexture(s) {
-  if (cache.has(s.id)) return cache.get(s.id);
+// Tải file ảnh của cảnh, cập nhật thanh tiến trình
+async function fetchSceneImage(s) {
   loader.classList.remove('faded');
   loaderText.textContent = `Đang tải: ${s.name}`;
   barFills.forEach(b => b.style.width = '0%');
-
   const res = await fetch(imgSrc(s.src));
   if (!res.ok) throw new Error(`${res.status} ${s.src}`);
   const total = +res.headers.get('content-length') || 0;
@@ -572,7 +580,27 @@ async function loadTexture(s) {
     chunks.push(value); got += value.length;
     if (total) barFills.forEach(b => b.style.width = (got / total * 100).toFixed(1) + '%');
   }
-  const blob = new Blob(chunks, { type: 'image/jpeg' });
+  return new Blob(chunks, { type: 'image/jpeg' });
+}
+
+// Ảnh phẳng: { url, w, h }
+const flatCache = new Map();
+async function loadFlat(s) {
+  const key = s.id + '|' + s.src;
+  if (flatCache.has(key)) return flatCache.get(key);
+  const url = URL.createObjectURL(await fetchSceneImage(s));
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  const f = { url, w: img.naturalWidth, h: img.naturalHeight };
+  flatCache.set(key, f);
+  loader.classList.add('faded');
+  return f;
+}
+
+async function loadTexture(s) {
+  if (cache.has(s.id)) return cache.get(s.id);
+  const blob = await fetchSceneImage(s);
 
   // Thu nhỏ nếu GPU (ví dụ điện thoại) không hỗ trợ ảnh lớn
   let bmp = await createImageBitmap(blob, { imageOrientation: 'flipY' });
@@ -591,6 +619,54 @@ async function loadTexture(s) {
   return tex;
 }
 
+// ---- Ảnh phẳng: phóng to / kéo ----
+const flatEl = document.getElementById('flat');
+const flatImg = flatEl.querySelector('.img'), flatBg = flatEl.querySelector('.bg');
+const FLAT_ZMAX = 4;
+let flatInfo = null, fz = 1, fpx = 0, fpy = 0; // fz: mức phóng so với vừa khít; fpx/fpy: độ lệch tâm (px)
+const isFlat = () => !!displayed?.flat && !!flatInfo;
+function flatFit() { return Math.min(innerWidth / flatInfo.w, innerHeight / flatInfo.h); }
+function clampFlat() {
+  fz = Math.min(FLAT_ZMAX, Math.max(1, fz));
+  const dw = flatInfo.w * flatFit() * fz, dh = flatInfo.h * flatFit() * fz;
+  const mx = Math.max(0, (dw - innerWidth) / 2), my = Math.max(0, (dh - innerHeight) / 2);
+  fpx = Math.min(mx, Math.max(-mx, fpx)); fpy = Math.min(my, Math.max(-my, fpy));
+}
+function renderFlat() {
+  if (!flatInfo) return;
+  clampFlat();
+  const k = flatFit() * fz;
+  const left = innerWidth / 2 - flatInfo.w * k / 2 + fpx, top = innerHeight / 2 - flatInfo.h * k / 2 + fpy;
+  flatImg.style.transform = `translate(${left}px, ${top}px) scale(${k})`;
+}
+// toạ độ trên ảnh (0..1) <-> toạ độ màn hình
+function flatToScreen(x, y) {
+  const k = flatFit() * fz;
+  return [innerWidth / 2 + (x - .5) * flatInfo.w * k + fpx, innerHeight / 2 + (y - .5) * flatInfo.h * k + fpy];
+}
+function screenToFlat(sx, sy) {
+  const k = flatFit() * fz, r = v => Math.round(v * 10000) / 10000;
+  return {
+    x: r(Math.min(1, Math.max(0, (sx - innerWidth / 2 - fpx) / (flatInfo.w * k) + .5))),
+    y: r(Math.min(1, Math.max(0, (sy - innerHeight / 2 - fpy) / (flatInfo.h * k) + .5))),
+  };
+}
+// phóng to quanh một điểm trên màn hình
+function zoomFlatAt(nz, sx = innerWidth / 2, sy = innerHeight / 2) {
+  const p = screenToFlat(sx, sy);
+  fz = Math.min(FLAT_ZMAX, Math.max(1, nz));
+  const [nx, ny] = flatToScreen(p.x, p.y);
+  fpx += sx - nx; fpy += sy - ny;
+  renderFlat();
+}
+// Vị trí điểm bấm: ảnh 360° dùng lon/lat, ảnh phẳng dùng x/y (0..1)
+function hsScreen(h) {
+  if (isFlat()) return flatToScreen(h.x ?? .5, h.y ?? .5);
+  dirFrom(h.lon, h.lat, tmpV).project(camera);
+  return [(tmpV.x + 1) / 2 * innerWidth, (1 - tmpV.y) / 2 * innerHeight];
+}
+const posAt = (sx, sy) => isFlat() ? screenToFlat(sx, sy) : lonLatAt(sx, sy);
+
 // ---- Điều khiển góc nhìn ----
 let lon = 0, lat = 0, targetLon = 0, targetLat = 0, fov = FOV_DEFAULT;
 let autoRotate = !EDIT && !!data.autoRotate, lastInteract = 0; // tự xoay khi mở trang: bật / tắt trong ?edit, mặc định tắt
@@ -602,12 +678,21 @@ container.addEventListener('pointerdown', e => {
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   container.classList.add('dragging');
   downAt = pointers.size === 1 ? { x: e.clientX, y: e.clientY } : null;
-  if (pointers.size === 2) { pinchStart = pinchDist(); pinchFov = fov; }
+  if (pointers.size === 2) { pinchStart = pinchDist(); pinchFov = isFlat() ? fz : fov; }
   interact();
 });
 container.addEventListener('pointermove', e => {
   const p = pointers.get(e.pointerId);
   if (!p) return;
+  if (isFlat()) {
+    if (pointers.size === 1) { fpx += e.clientX - p.x; fpy += e.clientY - p.y; }
+    p.x = e.clientX; p.y = e.clientY;
+    if (pointers.size === 2 && pinchStart) {
+      const [a, b] = [...pointers.values()];
+      zoomFlatAt(pinchFov * pinchDist() / pinchStart, (a.x + b.x) / 2, (a.y + b.y) / 2);
+    } else renderFlat();
+    return interact();
+  }
   if (pointers.size === 1) {
     const k = fov / innerHeight; // tốc độ xoay theo mức zoom
     targetLon -= (e.clientX - p.x) * k;
@@ -627,7 +712,19 @@ const endPointer = e => {
 };
 container.addEventListener('pointerup', endPointer);
 container.addEventListener('pointercancel', endPointer);
-container.addEventListener('wheel', e => { e.preventDefault(); setFov(fov + e.deltaY * 0.05); interact(); }, { passive: false });
+function onWheel(e) {
+  e.preventDefault();
+  if (isFlat()) zoomFlatAt(fz * Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY);
+  else setFov(fov + e.deltaY * 0.05);
+  interact();
+}
+container.addEventListener('wheel', onWheel, { passive: false });
+document.getElementById('hotspots').addEventListener('wheel', onWheel, { passive: false }); // cuộn trên điểm bấm vẫn phóng to
+// nhấp đúp trên ảnh phẳng: phóng to tại chỗ bấm / trở về vừa màn hình
+container.addEventListener('dblclick', e => {
+  if (!isFlat() || EDIT && placing) return;
+  if (fz > 1.05) { fz = 1; fpx = fpy = 0; renderFlat(); } else zoomFlatAt(2.5, e.clientX, e.clientY);
+});
 
 function pinchDist() {
   const [a, b] = [...pointers.values()];
@@ -649,6 +746,13 @@ addEventListener('keydown', e => {
     else if (e.key === 'ArrowLeft') stepLightbox(-1);
     else if (e.key === 'ArrowRight') stepLightbox(1);
     return;
+  }
+  if (isFlat() && /^(Arrow(Left|Right|Up|Down)|\+|=|-)$/.test(e.key)) {
+    const d = 60;
+    if (e.key === 'ArrowLeft') fpx += d; else if (e.key === 'ArrowRight') fpx -= d;
+    else if (e.key === 'ArrowUp') fpy += d; else if (e.key === 'ArrowDown') fpy -= d;
+    else return zoomFlatAt(fz * (e.key === '-' ? 1 / 1.25 : 1.25));
+    return renderFlat();
   }
   const step = 5;
   if (e.key === 'ArrowLeft') targetLon -= step;
@@ -676,21 +780,40 @@ async function show(s, keepView = false) {
   updateMenuActive();
   closeInfo();
   try {
-    const tex = await loadTexture(s);
-    if (current !== s) return; // người dùng đã chọn cảnh khác trong lúc tải
-    [front, back] = [back, front];
-    front.material.map = tex;
-    front.material.needsUpdate = true;
-    front.renderOrder = 1; back.renderOrder = 0;
-    fade = 0;
-    displayed = s;
-    applyView(keepView ? { lon, lat, fov } : s.view, false);
+    if (s.flat) {
+      const f = await loadFlat(s);
+      if (current !== s) return;
+      const wasFlat = isFlat();
+      flatInfo = f;
+      flatImg.src = flatBg.src = f.url;
+      flatImg.width = f.w; flatImg.height = f.h;
+      displayed = s;
+      if (!(keepView && wasFlat)) { fz = 1; fpx = fpy = 0; }
+      renderFlat();
+      flatEl.classList.add('on');
+      renderer.domElement.style.visibility = 'hidden';
+      fade = 1;
+    } else {
+      const tex = await loadTexture(s);
+      if (current !== s) return; // người dùng đã chọn cảnh khác trong lúc tải
+      [front, back] = [back, front];
+      front.material.map = tex;
+      front.material.needsUpdate = true;
+      front.renderOrder = 1; back.renderOrder = 0;
+      fade = 0;
+      const wasFlat = isFlat();
+      displayed = s;
+      flatEl.classList.remove('on');
+      renderer.domElement.style.visibility = '';
+      applyView(keepView && !wasFlat ? { lon, lat, fov } : s.view, false);
+    }
+    document.body.classList.toggle('flat-mode', !!s.flat);
     document.getElementById('title').textContent = s.name;
     updateDayNight();
     buildHotspots();
     if (EDIT) { selected = null; renderEditor(); }
     // Preload các cảnh còn lại ở nền
-    SCENES.filter(o => !cache.has(o.id)).forEach(o => fetch(o.src).catch(() => {}));
+    SCENES.filter(o => !cache.has(o.id) && o !== s).forEach(o => fetch(imgSrc(o.src)).catch(() => {}));
   } catch (err) {
     loaderText.textContent = 'Không tải được ảnh: ' + err.message;
     console.error(err);
@@ -831,12 +954,18 @@ function updateHotspots() {
   camera.getWorldDirection(camDir);
   for (const it of hsEls) {
     const { el, h, pin } = it;
-    dirFrom(h.lon, h.lat, tmpV);
-    const facing = tmpV.dot(camDir) > 0.05;
-    tmpV.project(camera);
-    if (!facing || Math.abs(tmpV.x) > 1.3 || Math.abs(tmpV.y) > 1.3) { el.style.display = 'none'; continue; }
+    let x, y;
+    if (isFlat()) {
+      [x, y] = flatToScreen(h.x ?? .5, h.y ?? .5);
+      if (x < -300 || x > innerWidth + 300 || y < -50 || y > innerHeight + 900) { el.style.display = 'none'; continue; }
+    } else {
+      dirFrom(h.lon, h.lat, tmpV);
+      const facing = tmpV.dot(camDir) > 0.05;
+      tmpV.project(camera);
+      if (!facing || Math.abs(tmpV.x) > 1.3 || Math.abs(tmpV.y) > 1.3) { el.style.display = 'none'; continue; }
+      x = (tmpV.x + 1) / 2 * innerWidth; y = (1 - tmpV.y) / 2 * innerHeight;
+    }
     el.style.display = '';
-    const x = (tmpV.x + 1) / 2 * innerWidth, y = (1 - tmpV.y) / 2 * innerHeight;
     if (pin) {
       // ô nhãn: neo ở tâm chấm tròn dưới chân cột; làm tròn theo pixel và giữ bề rộng chẵn để cột mảnh luôn sắc nét
       if (!it.w) {
@@ -1031,6 +1160,7 @@ function toggleFull() {
 document.getElementById('btnFull').onclick = toggleFull;
 
 addEventListener('resize', () => {
+  if (isFlat()) renderFlat();
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
@@ -1115,17 +1245,17 @@ async function uploadImage(blob, name, onProgress) {
 }
 
 // Ảnh 360°: tối đa 8192×4096 như các ảnh có sẵn, giảm chất lượng nếu file vẫn quá nặng
-async function preparePano(file) {
-  let blob = await resizeImage(file, 8192, 0.85);
-  if (blob.size > 16 * 1024 * 1024) blob = await resizeImage(file, 8192, 0.75);
+async function preparePano(file, max = 8192) {
+  let blob = await resizeImage(file, max, 0.85);
+  if (blob.size > 16 * 1024 * 1024) blob = await resizeImage(file, max, 0.75);
   return blob;
 }
 
 // Tải ảnh 360° lên: trả về { src, thumb }
-async function uploadPano(file, setMsg) {
+async function uploadPano(file, setMsg, flat = false) {
   const name = fileTitle(file.name);
   setMsg('Đang nén ảnh…');
-  const [full, thumb] = await Promise.all([preparePano(file), resizeImage(file, 480, 0.8)]);
+  const [full, thumb] = await Promise.all([preparePano(file, flat ? 6000 : 8192), resizeImage(file, 480, 0.8)]);
   const mb = (full.size / 1048576).toFixed(1);
   const src = await uploadImage(full, name, (i, n) => setMsg(`Đang tải lên ${mb}MB… ${n > 1 ? `(phần ${i + 1}/${n})` : ''}`));
   const thumbUrl = await uploadImage(thumb, name + '-thumb');
@@ -1160,9 +1290,8 @@ loginEl.querySelector('form').addEventListener('submit', async e => {
 function onPanoClick(x, y) {
   if (!EDIT) return;
   if (placing && displayed) {
-    const pos = lonLatAt(x, y);
     // điểm mới cùng loại với điểm vừa sửa gần nhất
-    const h = { type: lastType, lon: pos.lon, lat: pos.lat };
+    const h = { type: lastType, ...posAt(x, y) };
     if (lastType === 'scene') h.target = SCENES.find(s => s !== displayed)?.id ?? '';
     displayed.hotspots.unshift(h); // điểm mới nằm lớp trên cùng
     placing = false;
@@ -1214,8 +1343,7 @@ function attachHotspotDrag(el, h) {
   el.addEventListener('pointerdown', e => {
     e.stopPropagation();
     el.setPointerCapture(e.pointerId);
-    dirFrom(h.lon, h.lat, tmpV).project(camera);
-    const ax = (tmpV.x + 1) / 2 * innerWidth, ay = (1 - tmpV.y) / 2 * innerHeight;
+    const [ax, ay] = hsScreen(h);
     start = { x: e.clientX, y: e.clientY, dx: ax - e.clientX, dy: ay - e.clientY, moved: false };
   });
   el.addEventListener('pointermove', e => {
@@ -1223,7 +1351,7 @@ function attachHotspotDrag(el, h) {
     if (!start.moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 4) return;
     start.moved = true;
     // giữ nguyên khoảng cách giữa con trỏ và điểm neo
-    Object.assign(h, lonLatAt(e.clientX + start.dx, e.clientY + start.dy));
+    Object.assign(h, posAt(e.clientX + start.dx, e.clientY + start.dy));
   });
   el.addEventListener('pointerup', () => {
     if (!start) return;
@@ -1331,9 +1459,15 @@ function sceneHTML() {
       <button data-act="tab" data-tab="hotspots" class="${sceneTab === 'hotspots' ? 'on' : ''}">Điểm bấm (${s.hotspots.length})</button>
     </div>`;
   if (sceneTab === 'scene') return tabs + `
-    <h4>Cảnh 360°</h4>
+    <h4>Cảnh</h4>
     <label style="margin-top:0">Tên cảnh</label><input data-scene-f="name" value="${esc(s.name)}">
-    <label class="filepick">Thay ảnh 360°…<input type="file" accept="image/*" data-pano="replace"></label>
+    <label>Kiểu hiển thị</label>
+    <select data-scene-flat>
+      <option value=""${s.flat ? '' : ' selected'}>Ảnh 360°</option>
+      <option value="1"${s.flat ? ' selected' : ''}>Ảnh phẳng (ảnh thông thường)</option>
+    </select>
+    <label class="filepick">Thay ảnh${s.flat ? '' : ' 360°'}…<input type="file" accept="image/*" data-pano="replace"></label>
+    ${s.flat ? '<p class="muted">Ảnh phẳng tự thu về cạnh dài tối đa 6000px. Khách phóng to bằng cuộn chuột / chụm ngón, nhấp đúp để phóng to nhanh.</p>' : `
 
     <h4>Khung hình mặc định</h4>
     <div class="readout">lon ${s.view.lon}° · lat ${s.view.lat}° · fov ${s.view.fov}°</div>
@@ -1344,7 +1478,7 @@ function sceneHTML() {
 
     <h4>La bàn</h4>
     <div class="readout">Hướng Bắc: lon ${s.north ?? 0}°</div>
-    <button data-act="setNorth" style="width:100%">Đặt hướng đang nhìn là hướng Bắc</button>
+    <button data-act="setNorth" style="width:100%">Đặt hướng đang nhìn là hướng Bắc</button>`}
 
     <h4>Ngày / đêm</h4>
     ${dayOf(s) ? `<p class="muted">Đây là cảnh ban đêm của <b>${esc(dayOf(s).name)}</b>.</p>` : `
@@ -1422,7 +1556,7 @@ function hotspotForm(h) {
           ${h.type === 'image' ? `
             <label>Đường dẫn ảnh lớn</label><input data-f="image" value="${esc(h.image)}" placeholder="images/points/ten-anh.jpg">
             <label>Đường dẫn ảnh xem trước (để trống = dùng ảnh lớn)</label><input data-f="thumb" value="${esc(h.thumb)}" placeholder="images/points/thumbs/ten-anh.jpg">` : ''}
-          <p class="muted">Vị trí: lon ${h.lon}° · lat ${h.lat}°. Kéo điểm trên ảnh để di chuyển.</p>
+          <p class="muted">Vị trí: ${displayed.flat ? `x ${Math.round((h.x ?? .5) * 1000) / 10}% · y ${Math.round((h.y ?? .5) * 1000) / 10}%` : `lon ${h.lon}° · lat ${h.lat}°`}. Kéo điểm trên ảnh để di chuyển.</p>
         </details>
         <div class="row">
           <button data-act="lookAt">Nhìn tới</button>
@@ -1486,7 +1620,10 @@ if (EDIT) {
       s.view = { lon: normLon(lon), lat: round1(lat), fov: Math.round(fov) };
       saveDraft(); renderEditor(); toast('Đã đặt khung hình mặc định cho ' + s.name);
     } else if (act === 'goView') applyView(s.view, true);
-    else if (act === 'lookAt' && selected) {
+    else if (act === 'lookAt' && selected && isFlat()) {
+      const [sx, sy] = flatToScreen(selected.x ?? .5, selected.y ?? .5);
+      fpx += innerWidth / 2 - sx; fpy += innerHeight / 2 - sy; renderFlat();
+    } else if (act === 'lookAt' && selected) {
       // chọn hướng gần nhất với góc hiện tại để không quay vòng
       targetLon = lon + (((selected.lon - lon) % 360) + 540) % 360 - 180;
       targetLat = selected.lat; interact();
@@ -1504,6 +1641,13 @@ if (EDIT) {
   });
 
   editor.addEventListener('input', e => {
+    if (e.target.matches('[data-scene-flat]') && displayed) {
+      const s = displayed;
+      if (e.target.value) s.flat = true; else delete s.flat;
+      saveDraft();
+      current = null; show(s); // vẽ lại cảnh theo kiểu mới
+      return;
+    }
     const { sceneF, theme, social, filter, setting } = e.target.dataset;
     if (setting === 'autoRotate') {
       if (e.target.value) data.autoRotate = true; else delete data.autoRotate;
@@ -1607,7 +1751,7 @@ if (EDIT) {
       pick.classList.add('busy');
       editor.querySelectorAll('[data-pano]').forEach(x => x.disabled = true);
       try {
-        const up = await uploadPano(file, m => { if (pick.isConnected) pick.firstChild.textContent = m; });
+        const up = await uploadPano(file, m => { if (pick.isConnected) pick.firstChild.textContent = m; }, mode === 'replace' && !!s.flat);
         if (mode === 'replace') {
           Object.assign(s, { src: up.src, thumb: up.thumb });
           cache.delete(s.id);
@@ -1705,6 +1849,11 @@ const syncPlacing = () => document.body.classList.toggle('placing', placing);
 // ---- Vòng lặp render ----
 const target = new THREE.Vector3();
 renderer.setAnimationLoop(() => {
+  if (isFlat()) {
+    updateHotspots();
+    if (EDIT) syncPlacing();
+    return;
+  }
   if (autoRotate && !pointers.size && performance.now() - lastInteract > IDLE_BEFORE_AUTO) targetLon += AUTO_SPEED;
   targetLat = THREE.MathUtils.clamp(targetLat, -85, 85);
   lon += (targetLon - lon) * 0.15;
