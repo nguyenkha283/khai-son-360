@@ -67,7 +67,7 @@
     filter: drop-shadow(0 1px 4px rgba(0,0,0,.45)); }
   #compassRound svg { display: block; width: 100%; height: 100%; }
   #compassRound .dirs text { fill: #fff; font: 700 22px "Be Vietnam Pro", system-ui, sans-serif; text-anchor: middle; }
-  #compassRound .needle { transform-origin: 100px 100px; transform-box: view-box; }
+  #compassRound .needle, #compassRound .dial { transform-origin: 100px 100px; transform-box: view-box; }
 
   /* Thanh menu phía dưới */
   #menu { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center;
@@ -366,7 +366,7 @@
 
 <div id="title" class="ui"></div>
 <div id="compass" class="ui"><div class="strip"></div></div>
-<div id="compassRound" class="ui hidden"><svg viewBox="0 0 200 200"><defs><linearGradient id="needleGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--g1)"/><stop offset="1" style="stop-color:var(--g2)"/></linearGradient></defs><path d="M120.8 16.6A86 86 0 0 1 183.4 79.2M183.4 120.8A86 86 0 0 1 120.8 183.4M79.2 183.4A86 86 0 0 1 16.6 120.8M16.6 79.2A86 86 0 0 1 79.2 16.6" fill="none" stroke="rgba(255,255,255,.8)" stroke-width="3" stroke-linecap="round"/><g opacity=".95"><path d="M100 100L128.3 71.7L100.0 91.0Z" fill="#fff" fill-opacity=".92"/><path d="M100 100L128.3 71.7L109.0 100.0Z" fill="#cfd4db" fill-opacity=".92"/><path d="M100 100L128.3 128.3L109.0 100.0Z" fill="#fff" fill-opacity=".92"/><path d="M100 100L128.3 128.3L100.0 109.0Z" fill="#cfd4db" fill-opacity=".92"/><path d="M100 100L71.7 128.3L100.0 109.0Z" fill="#fff" fill-opacity=".92"/><path d="M100 100L71.7 128.3L91.0 100.0Z" fill="#cfd4db" fill-opacity=".92"/><path d="M100 100L71.7 71.7L91.0 100.0Z" fill="#fff" fill-opacity=".92"/><path d="M100 100L71.7 71.7L100.0 91.0Z" fill="#cfd4db" fill-opacity=".92"/><path d="M100 100L100.0 34.0L90.8 90.8Z" fill="#fff" fill-opacity=".92"/><path d="M100 100L100.0 34.0L109.2 90.8Z" fill="#cfd4db" fill-opacity=".92"/><path d="M100 100L166.0 100.0L109.2 90.8Z" fill="#fff" fill-opacity=".92"/><path d="M100 100L166.0 100.0L109.2 109.2Z" fill="#cfd4db" fill-opacity=".92"/><path d="M100 100L100.0 166.0L109.2 109.2Z" fill="#fff" fill-opacity=".92"/><path d="M100 100L100.0 166.0L90.8 109.2Z" fill="#cfd4db" fill-opacity=".92"/><path d="M100 100L34.0 100.0L90.8 109.2Z" fill="#fff" fill-opacity=".92"/><path d="M100 100L34.0 100.0L90.8 90.8Z" fill="#cfd4db" fill-opacity=".92"/></g><g class="dirs"><text x="100" y="22">B</text><text x="186" y="108">Đ</text><text x="100" y="194">N</text><text x="14" y="108">T</text></g><g class="needle"><path d="M100 24L111 100L100 108L89 100Z" fill="url(#needleGrad)" stroke="rgba(255,255,255,.6)" stroke-width="1"/><circle cx="100" cy="100" r="5" fill="#fff"/></g></svg></div>
+<div id="compassRound" class="ui hidden"><svg viewBox="0 0 200 200"><defs><linearGradient id="needleGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--g1)"/><stop offset="1" style="stop-color:var(--g2)"/></linearGradient></defs><g class="dial"><path d="M120.8 16.6A86 86 0 0 1 183.4 79.2M183.4 120.8A86 86 0 0 1 120.8 183.4M79.2 183.4A86 86 0 0 1 16.6 120.8M16.6 79.2A86 86 0 0 1 79.2 16.6" fill="none" stroke="rgba(255,255,255,.8)" stroke-width="3" stroke-linecap="round"/><g opacity=".95"><path d="M100 100L128.3 71.7L100.0 91.0Z" fill="#fff" fill-opacity=".92"/><path d="M100 100L128.3 71.7L109.0 100.0Z" fill="#cfd4db" fill-opacity=".92"/><path d="M100 100L128.3 128.3L109.0 100.0Z" fill="#fff" fill-opacity=".92"/><path d="M100 100L128.3 128.3L100.0 109.0Z" fill="#cfd4db" fill-opacity=".92"/><path d="M100 100L71.7 128.3L100.0 109.0Z" fill="#fff" fill-opacity=".92"/><path d="M100 100L71.7 128.3L91.0 100.0Z" fill="#cfd4db" fill-opacity=".92"/><path d="M100 100L71.7 71.7L91.0 100.0Z" fill="#fff" fill-opacity=".92"/><path d="M100 100L71.7 71.7L100.0 91.0Z" fill="#cfd4db" fill-opacity=".92"/><path d="M100 100L100.0 34.0L90.8 90.8Z" fill="#fff" fill-opacity=".92"/><path d="M100 100L100.0 34.0L109.2 90.8Z" fill="#cfd4db" fill-opacity=".92"/><path d="M100 100L166.0 100.0L109.2 90.8Z" fill="#fff" fill-opacity=".92"/><path d="M100 100L166.0 100.0L109.2 109.2Z" fill="#cfd4db" fill-opacity=".92"/><path d="M100 100L100.0 166.0L109.2 109.2Z" fill="#fff" fill-opacity=".92"/><path d="M100 100L100.0 166.0L90.8 109.2Z" fill="#cfd4db" fill-opacity=".92"/><path d="M100 100L34.0 100.0L90.8 109.2Z" fill="#fff" fill-opacity=".92"/><path d="M100 100L34.0 100.0L90.8 90.8Z" fill="#cfd4db" fill-opacity=".92"/></g><g class="dirs"><text x="100" y="22">B</text></g></g><g class="needle"><path d="M100 24L111 100L100 108L89 100Z" fill="url(#needleGrad)" stroke="rgba(255,255,255,.6)" stroke-width="1"/><circle cx="100" cy="100" r="5" fill="#fff"/></g></svg></div>
 
 <div id="tools" class="ui">
   <div class="tgroup glass" id="social"></div>
@@ -1050,11 +1050,18 @@ function applyCompassStyle() {
   lastBearing = null;
 }
 applyCompassStyle();
+const dial = document.querySelector('#compassRound .dial');
 function updateCompass() {
   const b = Math.round((((lon - (displayed?.north ?? 0)) % 360) + 540) % 360 * 10) / 10 - 180;
-  if (b === lastBearing) return;
-  lastBearing = b;
-  if (data.compass === 'round') { needle.style.transform = `rotate(${b}deg)`; return; }
+  const rot = displayed?.compassRot ?? 0; // góc xoay mặt la bàn tròn, đặt riêng cho từng cảnh
+  if (b + '|' + rot === lastBearing) return;
+  lastBearing = b + '|' + rot;
+  if (data.compass === 'round') {
+    // xoay cả mặt la bàn; kim xoay theo để vẫn chỉ đúng so với chữ B
+    dial.style.transform = `rotate(${rot}deg)`;
+    needle.style.transform = `rotate(${b + rot}deg)`;
+    return;
+  }
   const w = document.getElementById('compass').clientWidth;
   compassStrip.style.transform = `translateX(${w / 2 - (b + 540) * PX_PER_DEG}px)`;
 }
@@ -1476,9 +1483,12 @@ function sceneHTML() {
       <button data-act="goView">Xem lại</button>
     </div>
 
-    <h4>La bàn</h4>
-    <div class="readout">Hướng Bắc: lon ${s.north ?? 0}°</div>
-    <button data-act="setNorth" style="width:100%">Đặt hướng đang nhìn là hướng Bắc</button>`}
+    <h4>Xoay la bàn tròn</h4>
+    <div class="row" style="align-items:center">
+      <input type="range" min="0" max="359" step="1" data-scene-rot value="${s.compassRot ?? 0}" style="flex:3">
+      <input type="number" min="0" max="359" step="1" data-scene-rot value="${s.compassRot ?? 0}" style="flex:1">
+    </div>
+    <p class="muted">${data.compass === 'round' ? 'Xoay mặt la bàn (góc trên bên phải) cho khớp hướng thực tế; kim xoay theo.' : 'Chỉ có tác dụng khi chọn kiểu La bàn tròn ở màn hình Tổng quan.'}</p>`}
 
     <h4>Ngày / đêm</h4>
     ${dayOf(s) ? `<p class="muted">Đây là cảnh ban đêm của <b>${esc(dayOf(s).name)}</b>.</p>` : `
@@ -1602,9 +1612,6 @@ if (EDIT) {
     if (act === 'removeMusic') {
       delete data.music;
       applyMusic(); saveDraft(); renderEditor();
-    } else if (act === 'setNorth') {
-      s.north = normLon(lon);
-      saveDraft(); renderEditor(); toast('Đã đặt hướng Bắc cho ' + s.name);
     } else if (act === 'removeLogo') {
       delete data[actEl.dataset.slot];
       applyLogo(); saveDraft(); renderEditor();
@@ -1646,6 +1653,13 @@ if (EDIT) {
       if (e.target.value) s.flat = true; else delete s.flat;
       saveDraft();
       current = null; show(s); // vẽ lại cảnh theo kiểu mới
+      return;
+    }
+    if (e.target.matches('[data-scene-rot]') && displayed) {
+      const v = ((Math.round(+e.target.value) || 0) % 360 + 360) % 360;
+      if (v) displayed.compassRot = v; else delete displayed.compassRot;
+      editor.querySelectorAll('[data-scene-rot]').forEach(x => { if (x !== e.target) x.value = v; });
+      saveDraft();
       return;
     }
     const { sceneF, theme, social, filter, setting } = e.target.dataset;
