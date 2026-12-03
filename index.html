@@ -35,6 +35,19 @@
   #flat .bg { position: absolute; inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px); object-fit: cover;
     filter: blur(30px) brightness(.55); }
   #flat .img { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; user-select: none; }
+  /* Carousel: cột thumbnail bên phải (cạnh thanh công cụ), hàng ngang trên điện thoại */
+  #carousel { position: fixed; right: 70px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column;
+    align-items: center; gap: 8px; }
+  #carousel .track { display: flex; flex-direction: column; gap: 8px; }
+  #carousel .thumb { display: block; width: 140px; height: 88px; padding: 0; border: 2px solid rgba(255,255,255,.85); border-radius: 10px;
+    overflow: hidden; background: #1b1f26; cursor: pointer; box-shadow: 0 3px 12px rgba(0,0,0,.35); transition: transform .15s, border-color .15s; }
+  #carousel .thumb:hover { transform: scale(1.04); border-color: var(--g1); }
+  #carousel .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  #carousel .arrow { width: 34px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 999px;
+    background: var(--grad); color: #fff; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+  #carousel .arrow:disabled { opacity: .35; cursor: default; }
+  #carousel .arrow svg { width: 16px; height: 16px; }
+  body.on-slide #hotspots { display: none; }
   body.flat-mode #compass, body.flat-mode #compassRound, body.flat-mode #btnRotate { display: none !important; }
 
   .glass { background: var(--panel); border: 1px solid var(--border);
@@ -290,6 +303,11 @@
   #editor .legend i { display: inline-block; margin-right: 4px; vertical-align: 1px; }
   #editor details.adv { margin-top: 10px; padding: 6px 8px; border-radius: 7px; background: rgba(0,0,0,.2); }
   #editor details.adv summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  #editor .slides li { display: flex; align-items: center; gap: 8px; padding: 5px 6px; }
+  #editor .slides li img { width: 56px; height: 36px; object-fit: cover; border-radius: 5px; background: #1b1f26; }
+  #editor .slides li span.n { flex: 1; }
+  #editor .slides li.current { border-color: rgba(232,176,74,.5); }
+  #editor .slides li.dragging { background: rgba(255,255,255,.1); border-color: var(--accent); }
   #editor .hslist li.dragging { background: rgba(255,255,255,.1); border-color: var(--accent); }
   #editor .hslist li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #editor .hslist li > button { flex: 0 0 auto; padding: 3px 5px; display: grid; place-items: center; color: var(--muted); }
@@ -345,6 +363,11 @@
     #tools { right: 8px; }
     #tools button, #tools a { width: 34px; height: 34px; }
     #btnUi { right: 10px; bottom: 70px; width: 40px; height: 40px; }
+    #carousel { right: auto; top: auto; left: 50%; bottom: 120px; transform: translateX(-50%); flex-direction: row; gap: 6px; }
+    #carousel .track { flex-direction: row; gap: 6px; }
+    #carousel .thumb { width: 62px; height: 42px; border-width: 1.5px; border-radius: 8px; }
+    #carousel .arrow { width: 26px; height: 34px; }
+    #carousel .arrow svg { transform: rotate(-90deg); }
     #daynight { left: 10px; bottom: 70px; width: 36px; height: 76px; }
     #daynight i { width: 28px; height: 28px; }
     #daynight.night i { transform: translateY(-40px); }
@@ -395,6 +418,11 @@
 <button id="daynight" class="ui hidden" title="Ban ngày / ban đêm"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="moon" viewBox="0 0 24 24" fill="currentColor"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg><i></i></button>
 
 <div id="menu" class="glass ui"></div>
+<div id="carousel" class="ui hidden">
+  <button class="arrow prev" title="Trước"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></button>
+  <div class="track"></div>
+  <button class="arrow next" title="Sau"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+</div>
 
 <div id="info" class="glass hidden"><button title="Đóng">×</button><h3></h3><p></p></div>
 <div id="lightbox" aria-hidden="true">
@@ -624,7 +652,8 @@ const flatEl = document.getElementById('flat');
 const flatImg = flatEl.querySelector('.img'), flatBg = flatEl.querySelector('.bg');
 const FLAT_ZMAX = 4;
 let flatInfo = null, fz = 1, fpx = 0, fpy = 0; // fz: mức phóng so với vừa khít; fpx/fpy: độ lệch tâm (px)
-const isFlat = () => !!displayed?.flat && !!flatInfo;
+let slideIdx = -1; // -1: ảnh của cảnh; 0..n: slide (luôn là ảnh phẳng)
+const isFlat = () => !!flatInfo && (!!displayed?.flat || slideIdx >= 0);
 function flatFit() { return Math.min(innerWidth / flatInfo.w, innerHeight / flatInfo.h); }
 function clampFlat() {
   fz = Math.min(FLAT_ZMAX, Math.max(1, fz));
@@ -776,6 +805,8 @@ let fade = 1;
 async function show(s, keepView = false) {
   if (current === s) return;
   current = s;
+  slideIdx = -1;
+  document.body.classList.remove('on-slide');
   history.replaceState(null, '', location.search + '#' + s.id);
   updateMenuActive();
   closeInfo();
@@ -811,6 +842,7 @@ async function show(s, keepView = false) {
     document.getElementById('title').textContent = s.name;
     updateDayNight();
     buildHotspots();
+    carStart = 0; buildCarousel();
     if (EDIT) { selected = null; renderEditor(); }
     // Preload các cảnh còn lại ở nền
     SCENES.filter(o => !cache.has(o.id) && o !== s).forEach(o => fetch(imgSrc(o.src)).catch(() => {}));
@@ -818,6 +850,64 @@ async function show(s, keepView = false) {
     loaderText.textContent = 'Không tải được ảnh: ' + err.message;
     console.error(err);
   }
+}
+
+// ---- Carousel: ảnh của cảnh + các slide (ảnh phẳng) ----
+const carousel = document.getElementById('carousel'), carTrack = carousel.querySelector('.track');
+const CAR_VISIBLE = 4;
+let carStart = 0;
+// danh sách ảnh: index -1 là ảnh của cảnh, 0..n là slide
+const carItems = () => displayed ? [{ i: -1, thumb: displayed.thumb || displayed.src }, ...(displayed.slides ?? []).map((sl, i) => ({ i, thumb: sl.thumb || sl.src }))] : [];
+function buildCarousel() {
+  const items = carItems().filter(it => it.i !== slideIdx); // chỉ hiện các ảnh khác ảnh đang xem
+  carousel.classList.toggle('hidden', !displayed?.slides?.length);
+  carStart = Math.max(0, Math.min(carStart, items.length - CAR_VISIBLE));
+  carTrack.replaceChildren(...items.slice(carStart, carStart + CAR_VISIBLE).map(it => {
+    const b = document.createElement('button');
+    b.className = 'thumb';
+    b.innerHTML = '<img alt="" loading="lazy">';
+    b.querySelector('img').src = imgSrc(it.thumb);
+    b.onclick = () => showSlide(it.i);
+    return b;
+  }));
+  const many = items.length > CAR_VISIBLE;
+  carousel.querySelectorAll('.arrow').forEach(a => a.classList.toggle('hidden', !many));
+  carousel.querySelector('.prev').disabled = carStart === 0;
+  carousel.querySelector('.next').disabled = carStart + CAR_VISIBLE >= items.length;
+}
+carousel.querySelector('.prev').onclick = () => { carStart--; buildCarousel(); };
+carousel.querySelector('.next').onclick = () => { carStart++; buildCarousel(); };
+
+async function showSlide(i) {
+  const s = displayed;
+  if (!s || i === slideIdx) return;
+  const sl = i >= 0 ? s.slides?.[i] : null;
+  if (i >= 0 && !sl) return;
+  closeInfo();
+  try {
+    if (sl || s.flat) {
+      const f = await loadFlat(sl ? { id: s.id + '#' + i, src: sl.src, name: s.name } : s);
+      if (displayed !== s) return;
+      flatInfo = f;
+      flatImg.src = flatBg.src = f.url;
+      flatImg.width = f.w; flatImg.height = f.h;
+      fz = 1; fpx = fpy = 0;
+      slideIdx = i;
+      renderFlat();
+      flatImg.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
+      flatEl.classList.add('on');
+      renderer.domElement.style.visibility = 'hidden';
+    } else {
+      // về lại ảnh 360° của cảnh
+      slideIdx = -1;
+      flatEl.classList.remove('on');
+      renderer.domElement.style.visibility = '';
+    }
+    document.body.classList.toggle('on-slide', slideIdx >= 0);
+    document.body.classList.toggle('flat-mode', isFlat());
+    buildCarousel();
+    if (EDIT) renderEditor();
+  } catch (err) { toast('Không tải được ảnh: ' + err.message); }
 }
 
 // ---- Điểm bấm ----
@@ -1295,7 +1385,7 @@ loginEl.querySelector('form').addEventListener('submit', async e => {
 });
 
 function onPanoClick(x, y) {
-  if (!EDIT) return;
+  if (!EDIT || slideIdx >= 0) return;
   if (placing && displayed) {
     // điểm mới cùng loại với điểm vừa sửa gần nhất
     const h = { type: lastType, ...posAt(x, y) };
@@ -1474,6 +1564,19 @@ function sceneHTML() {
       <option value="1"${s.flat ? ' selected' : ''}>Ảnh phẳng (ảnh thông thường)</option>
     </select>
     <label class="filepick">Thay ảnh${s.flat ? '' : ' 360°'}…<input type="file" accept="image/*" data-pano="replace"></label>
+
+    <h4>Slide (${s.slides?.length ?? 0})</h4>
+    ${s.slides?.length ? `<p class="muted">Ảnh của cảnh là ảnh mặc định. Bấm slide để xem thử · kéo ⠿ để đổi thứ tự.</p>
+    <ul class="slides">
+      <li data-slide="-1" class="${slideIdx === -1 ? 'current' : ''}"><span class="grip" style="visibility:hidden">${GRIP}</span>
+        <img src="${esc(imgSrc(s.thumb || s.src))}" alt=""><span class="n">Ảnh của cảnh</span></li>
+      ${s.slides.map((sl, i) => `<li data-slide="${i}" class="${slideIdx === i ? 'current' : ''}">
+        <span class="grip" title="Kéo để đổi thứ tự">${GRIP}</span>
+        <img src="${esc(imgSrc(sl.thumb || sl.src))}" alt=""><span class="n">Slide ${i + 1}</span>
+        <button class="iconbtn danger" data-act="delSlide" data-i="${i}" title="Xoá slide">${TRASH}</button>
+      </li>`).join('')}
+    </ul>` : '<p class="muted">Thêm slide để cảnh hiển thị dạng carousel (ảnh phẳng).</p>'}
+    <label class="filepick" style="margin-top:4px">+ Thêm slide (chọn được nhiều ảnh)…<input type="file" accept="image/*" multiple data-slides></label>
     ${s.flat ? '<p class="muted">Ảnh phẳng tự thu về cạnh dài tối đa 6000px. Khách phóng to bằng cuộn chuột / chụm ngón, nhấp đúp để phóng to nhanh.</p>' : `
 
     <h4>Khung hình mặc định</h4>
@@ -1603,6 +1706,8 @@ if (EDIT) {
   editor.addEventListener('click', e => {
     const actEl = e.target.closest('[data-act]');
     const act = actEl?.dataset.act;
+    const sli2 = e.target.closest('li[data-slide]');
+    if (sli2 && !act && !e.target.closest('.grip')) return showSlide(+sli2.dataset.slide);
     const li = e.target.closest('li[data-i]');
     if (li && !act && !e.target.closest('.grip')) return select(displayed.hotspots[+li.dataset.i]);
     const sli = e.target.closest('li[data-scene]');
@@ -1615,6 +1720,13 @@ if (EDIT) {
     } else if (act === 'removeLogo') {
       delete data[actEl.dataset.slot];
       applyLogo(); saveDraft(); renderEditor();
+    } else if (act === 'delSlide') {
+      const i = +actEl.dataset.i;
+      s.slides.splice(i, 1);
+      if (!s.slides.length) delete s.slides;
+      saveDraft();
+      if (slideIdx === i) { slideIdx = -2; showSlide(-1); } // đang xem slide bị xoá -> về ảnh của cảnh
+      else { if (slideIdx > i) slideIdx--; buildCarousel(); renderEditor(); }
     } else if (act === 'overview') openOverview();
     else if (act === 'tab') {
       sceneTab = actEl.dataset.tab;
@@ -1757,6 +1869,30 @@ if (EDIT) {
       renderEditor();
       return;
     }
+    if (e.target.matches('[data-slides]') && displayed) {
+      const files = [...e.target.files], s = displayed;
+      if (!files.length) return;
+      const pick = e.target.closest('.filepick');
+      pick.classList.add('busy');
+      let done = 0;
+      try {
+        for (const file of files) {
+          pick.firstChild.textContent = `Đang tải slide ${done + 1}/${files.length}…`;
+          const name = fileTitle(file.name);
+          const [full, thumb] = await Promise.all([preparePano(file, 6000), resizeImage(file, 480, 0.8)]);
+          const src = await uploadImage(full, name);
+          const th = await uploadImage(thumb, name + '-thumb');
+          localFiles.set(src, URL.createObjectURL(full));
+          localFiles.set(th, URL.createObjectURL(thumb));
+          (s.slides ??= []).push({ src, thumb: th });
+          done++;
+          saveDraft(); buildCarousel();
+        }
+        toast(`Đã thêm ${done} slide. Nhớ bấm Lưu lên server`);
+      } catch (err) { toast(`Đã thêm ${done} slide, lỗi ở ảnh tiếp theo: ${err.message}`); }
+      renderEditor();
+      return;
+    }
     const mode = e.target.dataset.pano;
     if (mode) {
       const file = e.target.files[0], s = displayed;
@@ -1811,7 +1947,7 @@ if (EDIT) {
 
   let dragLi = null;
   editor.addEventListener('pointerdown', e => {
-    const grip = e.target.closest('.scenes .grip, .hslist .grip');
+    const grip = e.target.closest('.scenes .grip, .hslist .grip, .slides li[data-slide]:not([data-slide="-1"]) .grip');
     if (!grip) return;
     e.preventDefault();
     dragLi = grip.closest('li');
@@ -1824,7 +1960,7 @@ if (EDIT) {
     const body = editor.querySelector('.body'), br = body.getBoundingClientRect();
     if (e.clientY < br.top + 36) body.scrollTop -= 14;
     else if (e.clientY > br.bottom - 36) body.scrollTop += 14;
-    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.scenes li, .hslist li[data-i]');
+    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.scenes li, .hslist li[data-i], .slides li[data-slide]:not([data-slide="-1"])');
     if (over?.parentNode !== dragLi.parentNode) return;
     if (!over || over === dragLi) return;
     const r = over.getBoundingClientRect();
@@ -1832,15 +1968,19 @@ if (EDIT) {
   });
   const endDrag = () => {
     if (!dragLi) return;
-    const list = dragLi.parentNode, isScenes = list.classList.contains('scenes');
+    const list = dragLi.parentNode, kind = ['scenes', 'slides'].find(k => list.classList.contains(k)) ?? 'hotspots';
     dragLi = null;
-    const arr = isScenes ? SCENES : displayed.hotspots;
-    const order = [...list.querySelectorAll(isScenes ? 'li[data-scene]' : 'li[data-i]')]
-      .map(li => arr[+(isScenes ? li.dataset.scene : li.dataset.i)]);
+    const arr = kind === 'scenes' ? SCENES : kind === 'slides' ? displayed.slides : displayed.hotspots;
+    const sel = { scenes: 'li[data-scene]', slides: 'li[data-slide]:not([data-slide="-1"])', hotspots: 'li[data-i]' }[kind];
+    const idx = li => +(li.dataset.scene ?? li.dataset.slide ?? li.dataset.i);
+    const viewing = kind === 'slides' && slideIdx >= 0 ? arr[slideIdx] : null;
+    const order = [...list.querySelectorAll(sel)].map(li => arr[idx(li)]);
     if (order.some((o, i) => o !== arr[i])) {
       arr.splice(0, arr.length, ...order);
       saveDraft();
-      if (isScenes) buildSceneBar(); else buildHotspots();
+      if (kind === 'scenes') buildSceneBar();
+      else if (kind === 'slides') { if (viewing) slideIdx = arr.indexOf(viewing); buildCarousel(); }
+      else buildHotspots();
     }
     renderEditor();
   };
