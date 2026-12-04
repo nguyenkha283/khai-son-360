@@ -1140,18 +1140,18 @@ function applyCompassStyle() {
   lastBearing = null;
 }
 applyCompassStyle();
-const dial = document.querySelector('#compassRound .dial');
 function updateCompass() {
   const b = Math.round((((lon - (displayed?.north ?? 0)) % 360) + 540) % 360 * 10) / 10 - 180;
-  const rot = displayed?.compassRot ?? 0; // góc xoay mặt la bàn tròn, đặt riêng cho từng cảnh
-  if (b + '|' + rot === lastBearing) return;
-  lastBearing = b + '|' + rot;
   if (data.compass === 'round') {
-    // xoay cả mặt la bàn; kim xoay theo để vẫn chỉ đúng so với chữ B
-    dial.style.transform = `rotate(${rot}deg)`;
-    needle.style.transform = `rotate(${b + rot}deg)`;
+    // mặt la bàn đứng yên; kim chỉ góc compassRot khi ở khung hình mặc định của cảnh, rồi xoay theo hướng nhìn
+    const a = Math.round(((lon - (displayed?.view?.lon ?? 0) + (displayed?.compassRot ?? 0)) % 360 + 360) % 360 * 10) / 10;
+    if ('r' + a === lastBearing) return;
+    lastBearing = 'r' + a;
+    needle.style.transform = `rotate(${a}deg)`;
     return;
   }
+  if (b === lastBearing) return;
+  lastBearing = b;
   const w = document.getElementById('compass').clientWidth;
   compassStrip.style.transform = `translateX(${w / 2 - (b + 540) * PX_PER_DEG}px)`;
 }
@@ -1586,12 +1586,12 @@ function sceneHTML() {
       <button data-act="goView">Xem lại</button>
     </div>
 
-    <h4>Xoay la bàn tròn</h4>
+    <h4>Hướng kim la bàn tròn</h4>
     <div class="row" style="align-items:center">
       <input type="range" min="0" max="359" step="1" data-scene-rot value="${s.compassRot ?? 0}" style="flex:3">
       <input type="number" min="0" max="359" step="1" data-scene-rot value="${s.compassRot ?? 0}" style="flex:1">
     </div>
-    <p class="muted">${data.compass === 'round' ? 'Xoay mặt la bàn (góc trên bên phải) cho khớp hướng thực tế; kim xoay theo.' : 'Chỉ có tác dụng khi chọn kiểu La bàn tròn ở màn hình Tổng quan.'}</p>`}
+    <p class="muted">${data.compass === 'round' ? 'Hướng kim lúc vừa vào cảnh (ở khung hình mặc định). Khi người xem xoay ảnh, kim xoay theo.' : 'Chỉ có tác dụng khi chọn kiểu La bàn tròn ở màn hình Tổng quan.'}</p>`}
 
     <h4>Ngày / đêm</h4>
     ${dayOf(s) ? `<p class="muted">Đây là cảnh ban đêm của <b>${esc(dayOf(s).name)}</b>.</p>` : `
